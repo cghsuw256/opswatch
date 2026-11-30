@@ -10,7 +10,7 @@ loginForm.addEventListener("submit", async (event) => {
   try {
     const response = await fetch(loginForm.action, {
       method: "POST",
-      body: new FormData(loginForm),
+      body: new URLSearchParams(new FormData(loginForm)),
     });
     const data = await response.json();
     if (response.ok) {
