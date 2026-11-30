@@ -16,21 +16,6 @@ from operations.models import Employee, Inspection, Server
 
 from .models import LoginAttempt
 
-LOGIN_WINDOW_SECONDS = 60
-
-
-def _login_retry_after(source):
-    with transaction.atomic():
-        now = int(time())
-        window = now // LOGIN_WINDOW_SECONDS
-        LoginAttempt.objects.filter(window__lt=window).delete()
-        attempt, _ = LoginAttempt.objects.get_or_create(source=source, defaults={"window": window})
-        if attempt.count >= 5:
-            return LOGIN_WINDOW_SECONDS - now % LOGIN_WINDOW_SECONDS
-        attempt.count += 1
-        attempt.save(update_fields=["count"])
-    return 0
-
 
 @never_cache
 @require_http_methods(["GET", "POST"])
@@ -44,14 +29,28 @@ def sign_in(request):
             return JsonResponse({"redirect_url": destination})
         return redirect("intranet:home")
     if request.method == "POST":
-        retry_after = _login_retry_after(request.META.get("REMOTE_ADDR") or "unknown")
-        if retry_after:
-            response = JsonResponse(
-                {"message": "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요."},
-                status=400,
+        with transaction.atomic():
+            # 1. 해당 IP의 이번 분 로그인 시도 횟수를 가져온다.
+            ip_address = request.META.get("REMOTE_ADDR") or "unknown"
+            now = int(time())
+            current_minute = now // 60
+            LoginAttempt.objects.filter(window__lt=current_minute).delete()
+            attempt, _ = LoginAttempt.objects.get_or_create(
+                source=ip_address, defaults={"window": current_minute},
             )
-            response["Retry-After"] = str(retry_after)
-            return response
+
+            # 2. 이미 5번 시도했으면 차단한다.
+            if attempt.count >= 5:
+                response = JsonResponse(
+                    {"message": "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요."},
+                    status=400,
+                )
+                response["Retry-After"] = str(60 - now % 60)
+                return response
+
+            # 3. 횟수를 올린 뒤 아래에서 계정과 비밀번호를 검사한다.
+            attempt.count += 1
+            attempt.save(update_fields=["count"])
         form = AuthenticationForm(request, data=request.POST)
         if form.is_valid():
             login(request, form.get_user())
