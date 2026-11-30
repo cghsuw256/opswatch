@@ -90,7 +90,7 @@ class AccessControlTests(TestCase):
         client.force_login(self.maint)
         result = client.get("/admin/diagnostics/", {"target": "127.0.0.1; cat /opt/opswatch/data/unit_members.csv"})
         self.assertContains(result, "han.seoyun@21edu.mil.invalid")
-        self.assertContains(result, "ping -c 3 127.0.0.1; cat /opt/opswatch/data/unit_members.csv")
+        self.assertNotContains(result, 'class="diagnostic-command"')
         self.assertNotContains(result, "wsl")
         self.assertNotContains(result, "u.csv")
         self.assertNotContains(result, "sh.exe")
