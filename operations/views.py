@@ -6,8 +6,9 @@ from django.conf import settings
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.forms import AuthenticationForm
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
@@ -24,12 +25,15 @@ def staff(request):
 @require_http_methods(["GET", "POST"])
 def login_view(request):
     if request.user.is_authenticated:
+        if request.method == "POST":
+            return JsonResponse({"redirect_url": reverse("intranet:home")})
         return redirect("intranet:home")
-    form = AuthenticationForm(request, data=request.POST or None)
+    form = AuthenticationForm(request, data=request.POST if request.method == "POST" else None)
     if request.method == "POST":
         if form.is_valid():
             login(request, form.get_user())
-            return redirect("intranet:home")
+            return JsonResponse({"redirect_url": reverse("intranet:home")})
+        return JsonResponse({"message": "계정 또는 비밀번호가 올바르지 않습니다."}, status=400)
     return render(request, "inventory/login.html", {"form": form})
 
 

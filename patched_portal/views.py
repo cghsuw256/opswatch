@@ -5,7 +5,9 @@ from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.db import transaction
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -15,7 +17,6 @@ from operations.models import Employee, Inspection, Server
 from .models import LoginAttempt
 
 LOGIN_WINDOW_SECONDS = 60
-LOGIN_ATTEMPTS_PER_WINDOW = 10
 
 
 def _login_retry_after(source):
@@ -24,7 +25,7 @@ def _login_retry_after(source):
         window = now // LOGIN_WINDOW_SECONDS
         LoginAttempt.objects.filter(window__lt=window).delete()
         attempt, _ = LoginAttempt.objects.get_or_create(source=source, defaults={"window": window})
-        if attempt.count >= LOGIN_ATTEMPTS_PER_WINDOW:
+        if attempt.count >= 5:
             return LOGIN_WINDOW_SECONDS - now % LOGIN_WINDOW_SECONDS
         attempt.count += 1
         attempt.save(update_fields=["count"])
@@ -34,25 +35,29 @@ def _login_retry_after(source):
 @never_cache
 @require_http_methods(["GET", "POST"])
 def sign_in(request):
-    if request.user.is_authenticated:
-        return redirect("intranet:home")
     next_url = request.POST.get("next", request.GET.get("next", ""))
     if not next_url.startswith("/") or not url_has_allowed_host_and_scheme(next_url, allowed_hosts=set()):
         next_url = ""
-    context = {"next_url": next_url}
+    destination = next_url or reverse("intranet:home")
+    if request.user.is_authenticated:
+        if request.method == "POST":
+            return JsonResponse({"redirect_url": destination})
+        return redirect("intranet:home")
     if request.method == "POST":
         retry_after = _login_retry_after(request.META.get("REMOTE_ADDR") or "unknown")
         if retry_after:
-            response = render(request, "inventory/login.html", {**context, "login_throttled": True}, status=429)
+            response = JsonResponse(
+                {"message": "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요."},
+                status=400,
+            )
             response["Retry-After"] = str(retry_after)
             return response
         form = AuthenticationForm(request, data=request.POST)
         if form.is_valid():
             login(request, form.get_user())
-            return redirect(next_url or "intranet:home")
-    else:
-        form = AuthenticationForm(request)
-    return render(request, "inventory/login.html", {**context, "form": form})
+            return JsonResponse({"redirect_url": destination})
+        return JsonResponse({"message": "계정 또는 비밀번호가 올바르지 않습니다."}, status=400)
+    return render(request, "inventory/login.html", {"next_url": next_url, "form": AuthenticationForm(request)})
 
 
 @require_POST

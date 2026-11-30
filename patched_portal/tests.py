@@ -53,7 +53,9 @@ class PatchedSiteTests(TestCase):
             "password": self.password,
             "next": "//example.invalid/",
         })
-        self.assertRedirects(response, "/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["redirect_url"], "/")
+        self.assertIn("sessionid", response.cookies)
 
     def test_public_directory_keeps_rank_but_not_authentication_fields(self):
         Employee.objects.create(name="정지훈", department="운영", title="중사", extension="4511",
@@ -68,17 +70,21 @@ class PatchedSiteTests(TestCase):
 
     @patch("patched_portal.views.time", return_value=125)
     def test_login_limit_applies_across_accounts_and_expires(self, clock):
-        for attempt in range(10):
+        for attempt in range(5):
             response = self.client.post("/login/", {"username": f"unknown{attempt}", "password": "bad"},
                                         HTTP_X_FORWARDED_FOR=f"192.0.2.{attempt + 1}")
-            self.assertContains(response, "올바르지 않습니다")
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("올바르지 않습니다", response.json()["message"])
         credentials = {"username": self.operator.username, "password": self.password}
         blocked = Client().post("/login/", credentials)
-        self.assertContains(blocked, "시도가 너무 많습니다", status_code=429)
+        self.assertEqual(blocked.status_code, 400)
+        self.assertIn("시도가 너무 많습니다", blocked.json()["message"])
+        self.assertNotIn("sessionid", blocked.cookies)
         self.assertEqual(blocked["Retry-After"], "55")
         clock.return_value = 180
         response = self.client.post("/login/", credentials)
-        self.assertRedirects(response, "/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["redirect_url"], "/")
         self.assertIn("sessionid", response.cookies)
 
     def test_diagnostics_requires_session_permission_and_csrf(self):
@@ -113,6 +119,8 @@ class PatchedSiteTests(TestCase):
         self.assertFalse(get_user_model().objects.filter(username="supporter").exists())
         with patch("patched_portal.management.commands.create_operator.getpass", return_value=self.password):
             call_command("create_operator", *args, stdout=StringIO())
-        response = self.client.post("/login/", {"username": "supporter", "password": self.password}, follow=True)
+        login_response = self.client.post("/login/", {"username": "supporter", "password": self.password})
+        self.assertEqual(login_response.status_code, 200)
+        response = self.client.get(login_response.json()["redirect_url"])
         self.assertContains(response, "8급 군무원 최보라")
         self.assertEqual(self.client.get("/admin/diagnostics/").status_code, 200)

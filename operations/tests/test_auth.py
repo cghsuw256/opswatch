@@ -17,20 +17,23 @@ class AuthTests(TestCase):
 
     def test_login_failure_message(self):
         response = self.client.post("/login/", {"username": "maint", "password": "wrong"})
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "계정 또는 비밀번호가 올바르지 않습니다.")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["message"], "계정 또는 비밀번호가 올바르지 않습니다.")
 
     def test_login_success(self):
         response = self.client.post("/login/", {"username": "maint", "password": "maint123"})
-        self.assertRedirects(response, "/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["redirect_url"], "/")
+        self.assertIn("sessionid", response.cookies)
+        self.assertEqual(self.client.get("/").status_code, 200)
 
     def test_repeated_failures_do_not_lock_account(self):
         for _ in range(8):
             failed = self.client.post("/login/", {"username": "maint", "password": "nope"})
-            self.assertEqual(failed.status_code, 200)
+            self.assertEqual(failed.status_code, 400)
         success = self.client.post("/login/", {"username": "maint", "password": "maint123"})
-        self.assertEqual(success.status_code, 302)
-        self.assertEqual(success["Location"], "/")
+        self.assertEqual(success.status_code, 200)
+        self.assertEqual(success.json()["redirect_url"], "/")
 
     def test_logout_requires_post(self):
         self.client.login(username="maint", password="maint123")
