@@ -48,14 +48,19 @@ class PatchedSiteTests(TestCase):
         self.assertEqual(self.client.post(path).status_code, 404)
 
     def test_login_rejects_external_return_url(self):
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.get("/login/")
+        csrf_token = self.client.cookies[settings.CSRF_COOKIE_NAME].value
         response = self.client.post("/login/", {
             "username": self.operator.username,
             "password": self.password,
             "next": "//example.invalid/",
-        })
+        }, HTTP_X_CSRFTOKEN=csrf_token)
         self.assertEqual(response.status_code, 200)
+        self.assertIs(response.json()["success"], True)
         self.assertEqual(response.json()["redirect_url"], "/")
         self.assertIn("sessionid", response.cookies)
+        self.assertIn(settings.CSRF_COOKIE_NAME, response.cookies)
 
     def test_public_directory_keeps_rank_but_not_authentication_fields(self):
         Employee.objects.create(name="정지훈", department="운영", title="중사", extension="4511",
@@ -74,16 +79,19 @@ class PatchedSiteTests(TestCase):
             response = self.client.post("/login/", {"username": f"unknown{attempt}", "password": "bad"},
                                         HTTP_X_FORWARDED_FOR=f"192.0.2.{attempt + 1}")
             self.assertEqual(response.status_code, 400)
+            self.assertIs(response.json()["success"], False)
             self.assertIn("올바르지 않습니다", response.json()["message"])
         credentials = {"username": self.operator.username, "password": self.password}
         blocked = Client().post("/login/", credentials)
         self.assertEqual(blocked.status_code, 400)
+        self.assertIs(blocked.json()["success"], False)
         self.assertIn("시도가 너무 많습니다", blocked.json()["message"])
         self.assertNotIn("sessionid", blocked.cookies)
         self.assertEqual(blocked["Retry-After"], "55")
         clock.return_value = 180
         response = self.client.post("/login/", credentials)
         self.assertEqual(response.status_code, 200)
+        self.assertIs(response.json()["success"], True)
         self.assertEqual(response.json()["redirect_url"], "/")
         self.assertIn("sessionid", response.cookies)
 
@@ -121,6 +129,7 @@ class PatchedSiteTests(TestCase):
             call_command("create_operator", *args, stdout=StringIO())
         login_response = self.client.post("/login/", {"username": "supporter", "password": self.password})
         self.assertEqual(login_response.status_code, 200)
+        self.assertIs(login_response.json()["success"], True)
         response = self.client.get(login_response.json()["redirect_url"])
         self.assertContains(response, "8급 군무원 최보라")
         self.assertEqual(self.client.get("/admin/diagnostics/").status_code, 200)

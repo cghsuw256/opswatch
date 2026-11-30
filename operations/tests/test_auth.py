@@ -3,7 +3,7 @@ from unittest import skipIf
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 
 from operations.models import Employee
 
@@ -18,21 +18,32 @@ class AuthTests(TestCase):
     def test_login_failure_message(self):
         response = self.client.post("/login/", {"username": "maint", "password": "wrong"})
         self.assertEqual(response.status_code, 400)
+        self.assertIs(response.json()["success"], False)
         self.assertEqual(response.json()["message"], "계정 또는 비밀번호가 올바르지 않습니다.")
 
     def test_login_success(self):
-        response = self.client.post("/login/", {"username": "maint", "password": "maint123"})
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.get("/login/")
+        csrf_token = self.client.cookies[settings.CSRF_COOKIE_NAME].value
+        response = self.client.post(
+            "/login/", {"username": "maint", "password": "maint123"},
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
         self.assertEqual(response.status_code, 200)
+        self.assertIs(response.json()["success"], True)
         self.assertEqual(response.json()["redirect_url"], "/")
         self.assertIn("sessionid", response.cookies)
+        self.assertIn(settings.CSRF_COOKIE_NAME, response.cookies)
         self.assertEqual(self.client.get("/").status_code, 200)
 
     def test_repeated_failures_do_not_lock_account(self):
         for _ in range(8):
             failed = self.client.post("/login/", {"username": "maint", "password": "nope"})
             self.assertEqual(failed.status_code, 400)
+            self.assertIs(failed.json()["success"], False)
         success = self.client.post("/login/", {"username": "maint", "password": "maint123"})
         self.assertEqual(success.status_code, 200)
+        self.assertIs(success.json()["success"], True)
         self.assertEqual(success.json()["redirect_url"], "/")
 
     def test_logout_requires_post(self):

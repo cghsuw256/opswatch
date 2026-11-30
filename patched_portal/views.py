@@ -26,7 +26,7 @@ def sign_in(request):
     destination = next_url or reverse("intranet:home")
     if request.user.is_authenticated:
         if request.method == "POST":
-            return JsonResponse({"redirect_url": destination})
+            return JsonResponse({"success": True, "redirect_url": destination})
         return redirect("intranet:home")
     if request.method == "POST":
         with transaction.atomic():
@@ -42,7 +42,7 @@ def sign_in(request):
             # 2. 이미 5번 시도했으면 차단한다.
             if attempt.count >= 5:
                 response = JsonResponse(
-                    {"message": "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요."},
+                    {"success": False, "message": "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요."},
                     status=400,
                 )
                 response["Retry-After"] = str(60 - now % 60)
@@ -54,8 +54,8 @@ def sign_in(request):
         form = AuthenticationForm(request, data=request.POST)
         if form.is_valid():
             login(request, form.get_user())
-            return JsonResponse({"redirect_url": destination})
-        return JsonResponse({"message": "계정 또는 비밀번호가 올바르지 않습니다."}, status=400)
+            return JsonResponse({"success": True, "redirect_url": destination})
+        return JsonResponse({"success": False, "message": "계정 또는 비밀번호가 올바르지 않습니다."}, status=400)
     return render(request, "inventory/login.html", {"next_url": next_url, "form": AuthenticationForm(request)})
 
 
