@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import check_password
 from django.contrib.auth.models import Permission
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -12,6 +13,8 @@ from unit_portal.models import Notice, Profile
 # Fictional credentials for the local legacy demonstration.
 MAINT_USERNAME = "maint"
 MAINT_PASSWORD = "maint123"
+ROSTER_PASSWORD = "opswatch123456"
+PREVIOUS_ROSTER_PASSWORD = "LabAccess!2026"
 
 
 class Command(BaseCommand):
@@ -56,8 +59,8 @@ class Command(BaseCommand):
             user, created = get_user_model().objects.get_or_create(
                 username=username, defaults={"first_name": name[1:], "last_name": name[0], "email": email},
             )
-            if created or not keep_password:
-                user.set_password("LabAccess!2026")
+            if created or not keep_password or check_password(PREVIOUS_ROSTER_PASSWORD, user.password):
+                user.set_password(ROSTER_PASSWORD)
                 user.save(update_fields=["password"])
             Profile.objects.update_or_create(user=user, defaults={
                 "name": employee.name, "dept": employee.department, "title": employee.title,

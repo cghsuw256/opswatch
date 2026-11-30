@@ -16,7 +16,7 @@ def main():
         token = next(cookie.value for cookie in cookies if cookie.name == csrf_cookie)
         request = Request(f"{base}/login/", data=urlencode({
             "username": "maint" if port == 8000 else "minjun",
-            "password": "maint123" if port == 8000 else "LabAccess!2026",
+            "password": "maint123" if port == 8000 else "opswatch123456",
             "csrfmiddlewaretoken": token,
         }).encode())
         with client.open(request, timeout=5) as response:

@@ -148,7 +148,7 @@ class PatchedSiteTests(TestCase):
     def test_named_directory_accounts_have_14_character_passwords(self):
         with override_settings(PATCHED_SITE=False):
             call_command("seed_lab", keep_password=True, verbosity=0)
-        password = "LabAccess!2026"
+        password = "opswatch123456"
         self.assertEqual(len(password), 14)
         user = get_user_model().objects.get(username="minjun")
         from django.contrib.auth import password_validation
@@ -166,9 +166,14 @@ class PatchedSiteTests(TestCase):
             self.assertEqual(self.client.get("/admin/diagnostics/").status_code, 403)
             employee = Employee.objects.get(login_id=username)
             self.assertEqual(employee.name, name)
+        old_default_user = get_user_model().objects.get(username="harin")
+        old_default_user.set_password("LabAccess!2026")
+        old_default_user.save(update_fields=["password"])
         user.set_password("Changed-password-2026!")
         user.save()
         with override_settings(PATCHED_SITE=False):
             call_command("seed_lab", keep_password=True, verbosity=0)
         user.refresh_from_db()
         self.assertTrue(user.check_password("Changed-password-2026!"))
+        old_default_user.refresh_from_db()
+        self.assertTrue(old_default_user.check_password(password))
