@@ -1,6 +1,7 @@
 import locale
 import os
 import shlex
+import signal
 import subprocess
 from pathlib import Path
 from time import monotonic
@@ -117,7 +118,29 @@ def run_one(argv, *, cwd, timeout):
     return Result(proc.returncode, decode(proc.stdout), decode(proc.stderr))
 
 
+def run_native(command, *, cwd, timeout):
+    # The Docker lab intentionally executes input with a real Linux shell.
+    with subprocess.Popen(
+        ["/bin/sh", "-c", command], cwd=cwd, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, start_new_session=True,
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            # Stop the shell's children too (e.g. ping or sleep).
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            stdout, stderr = process.communicate()
+            raise subprocess.TimeoutExpired(command, timeout, output=stdout, stderr=stderr)
+    return Result(process.returncode, decode(stdout), decode(stderr))
+
+
 def run(command, *, cwd, timeout):
+    if os.environ.get("OPSWATCH_NATIVE_SHELL") == "1":
+        return run_native(command, cwd=cwd, timeout=timeout)
+
     texts = []
     errors = []
     code = 0

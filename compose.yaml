@@ -1,0 +1,13 @@
+services:
+  opswatch:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - opswatch-data:/data
+    stop_grace_period: 20s
+
+volumes:
+  opswatch-data:

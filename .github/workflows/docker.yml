@@ -1,0 +1,37 @@
+name: Docker lab
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose and start both sites
+        run: |
+          docker compose config --quiet
+          docker compose up --build --wait --wait-timeout 180
+      - name: Run legacy and patched regression suites in Linux
+        run: |
+          docker compose exec -T opswatch python manage.py test --settings=config.settings
+          docker compose exec -T opswatch python manage.py test --settings=config.patched
+      - name: Check published sites and real Linux commands
+        run: python3 docker/smoke_test.py
+      - name: Check database survives container replacement
+        run: |
+          docker compose exec -T opswatch python manage.py shell -c "from django.contrib.auth import get_user_model; get_user_model().objects.create_user('volume-check')"
+          docker compose up --force-recreate --wait --wait-timeout 180
+          docker compose exec -T opswatch python manage.py shell -c "from django.contrib.auth import get_user_model; assert get_user_model().objects.filter(username='volume-check').exists()"
+          python3 docker/smoke_test.py
+      - name: Show container logs
+        if: always()
+        run: docker compose logs --no-color
+      - name: Clean up
+        if: always()
+        run: docker compose down --volumes

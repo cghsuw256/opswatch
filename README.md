@@ -1,13 +1,49 @@
 # OpsWatch
 
-Python 3.14 / Django 5.2.19. SQLite만 사용합니다.
+Python 3.14 / Django 5.2.19. SQLite만 사용합니다. Docker에서는 구형·패치 사이트와 데이터베이스 초기화를 한 번에 실행합니다.
 
 ## 계정
 
-- 관리자: `admin` / `1234`
-- 구형 유지보수: `maint` / `maint123`
+- 초기 유지보수 계정: `maint` / `maint123` (구형·패치 로그인 공통)
+- 새 데이터베이스에 `admin` 계정은 자동 생성되지 않습니다.
 
-## 실행
+## Docker 실행 (권장)
+
+Windows는 Docker Desktop의 Linux 컨테이너 모드, Linux는 Docker Engine과 Compose 플러그인이 필요합니다. 호스트에 Python이나 `ping`을 설치할 필요는 없습니다.
+
+```sh
+docker compose up --build -d --wait
+```
+
+구형 사이트는 http://127.0.0.1:8000/login/, 패치 사이트는 http://127.0.0.1:8001/login/ 에서 열립니다. 두 포트는 호스트의 `127.0.0.1`에만 공개됩니다.
+
+시작 시 두 설정의 마이그레이션과 실습 데이터 생성을 순서대로 실행합니다. 두 사이트는 Docker 볼륨 `opswatch-data`의 `/data/db.sqlite3`를 공유합니다. 기존 로컬 `db.sqlite3`는 자동 복사하지 않습니다. 재시작하거나 이미지를 다시 만들어도 볼륨의 데이터와 변경한 비밀번호는 유지됩니다.
+
+```sh
+docker compose ps
+docker compose logs -f
+docker compose down
+```
+
+데이터까지 완전히 초기화하려면 `docker compose down --volumes` 후 다시 시작합니다. 이 명령은 Docker 볼륨의 실습 데이터를 삭제합니다.
+
+컨테이너 셸과 추가 운영 계정 생성:
+
+```sh
+docker compose exec opswatch sh
+docker compose exec opswatch python manage.py create_operator operator --name 운영자 --rank 중사 --diagnostics
+```
+
+### Docker 검증
+
+```sh
+docker compose exec opswatch python manage.py test --settings=config.settings
+docker compose exec opswatch python manage.py test --settings=config.patched
+```
+
+호스트에 Python이 있으면 `python docker/smoke_test.py`로 두 포트의 로그인, 정적 파일, 실제 셸 진단을 확인할 수 있습니다. GitHub Actions에서도 이미지 빌드·두 사이트 접속·회귀 테스트·컨테이너 교체 후 데이터 보존을 검사합니다.
+
+## Python으로 직접 실행 (Docker 없이)
 
 ```powershell
 python -m venv .venv
@@ -34,7 +70,11 @@ python manage.py runserver
 127.0.0.1; cat /opt/opswatch/data/unit_members.csv
 ```
 
-구형 진단 뷰는 입력값을 검사하지 않고 `ping -c 3` 뒤에 붙입니다. `;`로 나뉜 `cat`은 파이썬이 파일을 읽어 화면에 붙입니다. Git, WSL, 별도 `sh`는 필요 없습니다. 패치 사이트는 명령을 실행하지 않고 등록 호스트의 저장된 점검 기록만 조회합니다. 구형 사이트는 로컬 실습 전용이므로 신뢰할 수 없는 입력이나 외부 환경에서 실행하지 마세요.
+구형 진단 뷰는 입력값을 검사하지 않고 `ping -c 3` 뒤에 붙입니다. Docker에서는 `OPSWATCH_NATIVE_SHELL=1`로 실제 `/bin/sh`를 실행하며, `ping`, `cat`, 파이프, 리다이렉션 등을 사용할 수 있습니다. CSV는 컨테이너의 `/opt/opswatch/data/unit_members.csv`에 있습니다. 명령은 컨테이너 내부에서 실행됩니다.
+
+Python 직접 실행은 기존 호환 동작을 유지합니다. `;`로 나뉜 명령을 처리하고 `cat`은 파이썬이 파일을 읽어 화면에 붙입니다. Git, WSL, 별도 `sh`는 필요 없습니다. Docker가 설치되지 않은 환경에서는 이 방식으로 실행할 수 있습니다.
+
+패치 사이트는 명령을 실행하지 않고 등록 호스트의 저장된 점검 기록만 조회합니다. 구형 사이트는 의도적으로 취약한 로컬 실습용입니다. Docker 포트를 외부에 공개하거나 Docker 소켓·호스트 디렉터리를 연결하지 마세요.
 
 ### 같은 내부망에서 패치 사이트 열기
 
