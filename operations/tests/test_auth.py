@@ -42,6 +42,7 @@ class AuthTests(TestCase):
         self.assertRedirects(self.client.get("/"), "/login/?next=/")
 
     def test_seed_is_idempotent(self):
+        employees = list(Employee.objects.order_by("pk").values())
         call_command("seed_lab", verbosity=0)
         user = get_user_model().objects.get(username="maint")
         self.assertTrue(user.check_password("maint123"))
@@ -49,3 +50,4 @@ class AuthTests(TestCase):
         self.assertFalse(user.is_superuser)
         self.assertTrue(user.has_perm("inventory.run_diagnostics"))
         self.assertEqual(Employee.objects.filter(login_id="maint").count(), 1)
+        self.assertEqual(list(Employee.objects.order_by("pk").values()), employees)
