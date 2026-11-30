@@ -15,7 +15,9 @@ def main():
             assert response.status == 200
         token = next(cookie.value for cookie in cookies if cookie.name == csrf_cookie)
         request = Request(f"{base}/login/", data=urlencode({
-            "username": "maint", "password": "maint123", "csrfmiddlewaretoken": token,
+            "username": "maint" if port == 8000 else "verify14",
+            "password": "maint123" if port == 8000 else "Verify!2026Abc",
+            "csrfmiddlewaretoken": token,
         }).encode())
         with client.open(request, timeout=5) as response:
             assert json.load(response)["success"] is True

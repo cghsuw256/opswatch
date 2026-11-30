@@ -37,6 +37,16 @@ class Command(BaseCommand):
             content_type__model="server",
             codename="run_diagnostics",
         ))
+        verification_user, verification_created = get_user_model().objects.get_or_create(
+            username="verify14", defaults={"first_name": "인증", "last_name": "테스트"},
+        )
+        if verification_created or not keep_password:
+            verification_user.set_password("Verify!2026Abc")
+            verification_user.save(update_fields=["password"])
+        verification_user.user_permissions.add(Permission.objects.get(
+            content_type__app_label="inventory", content_type__model="server",
+            codename="run_diagnostics",
+        ))
         seed_example_approval(maint_user)
         for name, department, title, email, extension in (
             ("김서연", "인력관리", "8급 군무원", "seoyeon.kim", "4102"),

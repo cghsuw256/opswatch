@@ -76,16 +76,19 @@ class PatchedSiteTests(TestCase):
     @patch("patched_portal.views.time", return_value=125)
     def test_login_limit_applies_across_accounts_and_expires(self, clock):
         for attempt in range(5):
-            response = self.client.post("/login/", {"username": f"unknown{attempt}", "password": "bad"},
+            response = self.client.post("/login/", {"username": f"unknown{attempt}", "password": "incorrect-password"},
                                         HTTP_X_FORWARDED_FOR=f"192.0.2.{attempt + 1}")
             self.assertEqual(response.status_code, 400)
             self.assertIs(response.json()["success"], False)
+            self.assertEqual(response.json()["remaining_attempts"], 4 - attempt)
+            self.assertIn(f"남은 시도 {4 - attempt}회", response.json()["message"])
             self.assertIn("올바르지 않습니다", response.json()["message"])
         credentials = {"username": self.operator.username, "password": self.password}
         blocked = Client().post("/login/", credentials)
         self.assertEqual(blocked.status_code, 400)
         self.assertIs(blocked.json()["success"], False)
         self.assertIn("시도가 너무 많습니다", blocked.json()["message"])
+        self.assertEqual(blocked.json()["remaining_attempts"], 0)
         self.assertNotIn("sessionid", blocked.cookies)
         self.assertEqual(blocked["Retry-After"], "55")
         clock.return_value = 180
@@ -133,3 +136,30 @@ class PatchedSiteTests(TestCase):
         response = self.client.get(login_response.json()["redirect_url"])
         self.assertContains(response, "8급 군무원 최보라")
         self.assertEqual(self.client.get("/admin/diagnostics/").status_code, 200)
+
+    def test_short_password_is_rejected_even_if_credentials_match(self):
+        user = get_user_model().objects.create_user("short-password-user", password="short123")
+        response = self.client.post("/login/", {"username": user.username, "password": "short123"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("14자 이상", response.json()["message"])
+        self.assertEqual(response.json()["remaining_attempts"], 4)
+        self.assertNotIn("sessionid", response.cookies)
+
+    def test_seeded_verification_account_has_exactly_14_characters(self):
+        with override_settings(PATCHED_SITE=False):
+            call_command("seed_lab", keep_password=True, verbosity=0)
+        password = "Verify!2026Abc"
+        self.assertEqual(len(password), 14)
+        user = get_user_model().objects.get(username="verify14")
+        from django.contrib.auth import password_validation
+        password_validation.validate_password(password, user)
+        response = self.client.post("/login/", {"username": user.username, "password": password})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["success"])
+        self.assertEqual(self.client.get("/admin/diagnostics/").status_code, 200)
+        user.set_password("Changed-password-2026!")
+        user.save()
+        with override_settings(PATCHED_SITE=False):
+            call_command("seed_lab", keep_password=True, verbosity=0)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Changed-password-2026!"))

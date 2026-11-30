@@ -42,7 +42,7 @@ def sign_in(request):
             # 2. 이미 5번 시도했으면 차단한다.
             if attempt.count >= 5:
                 response = JsonResponse(
-                    {"success": False, "message": "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요."},
+                    {"success": False, "message": "로그인 시도가 너무 많습니다. 남은 시도 0회. 잠시 후 다시 시도하세요.", "remaining_attempts": 0},
                     status=400,
                 )
                 response["Retry-After"] = str(60 - now % 60)
@@ -51,11 +51,18 @@ def sign_in(request):
             # 3. 횟수를 올린 뒤 아래에서 계정과 비밀번호를 검사한다.
             attempt.count += 1
             attempt.save(update_fields=["count"])
+        remaining = max(0, 5 - attempt.count)
+        if len(request.POST.get("password", "")) < 14:
+            return JsonResponse({
+                "success": False,
+                "message": f"비밀번호는 14자 이상이어야 합니다. 남은 시도 {remaining}회.",
+                "remaining_attempts": remaining,
+            }, status=400)
         form = AuthenticationForm(request, data=request.POST)
         if form.is_valid():
             login(request, form.get_user())
             return JsonResponse({"success": True, "redirect_url": destination})
-        return JsonResponse({"success": False, "message": "계정 또는 비밀번호가 올바르지 않습니다."}, status=400)
+        return JsonResponse({"success": False, "message": f"계정 또는 비밀번호가 올바르지 않습니다. 남은 시도 {remaining}회.", "remaining_attempts": remaining}, status=400)
     return render(request, "inventory/login.html", {"next_url": next_url, "form": AuthenticationForm(request)})
 
 

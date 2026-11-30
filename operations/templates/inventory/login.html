@@ -35,7 +35,8 @@
         {% csrf_token %}
         {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
         <label>아이디<input type="text" name="username" autocomplete="username" placeholder="계정 아이디" required></label>
-        <label>비밀번호<input type="password" name="password" autocomplete="current-password" placeholder="비밀번호 입력" required></label>
+        <label>비밀번호<input type="password" name="password" autocomplete="current-password" placeholder="비밀번호 입력" {% if patched_site %}minlength="14" aria-describedby="password-policy"{% endif %} required></label>
+        {% if patched_site %}<p id="password-policy" class="auth-description">비밀번호는 14자 이상입니다. 로그인은 IP별로 매분 최대 5회 시도할 수 있습니다.</p>{% endif %}
         <button class="btn primary" type="submit">로그인 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
       </form>
       <div class="auth-bottom"><span>망운용 지원</span><a href="{% url 'staff' %}">당직 연락망 확인 →</a></div>
