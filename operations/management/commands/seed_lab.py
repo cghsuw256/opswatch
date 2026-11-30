@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from operations.models import Employee, Inspection, Server
 from unit_portal.approvals import seed_example_approval
-from unit_portal.models import Notice
+from unit_portal.models import Notice, Profile
 
 # Fictional credentials for the local legacy demonstration.
 MAINT_USERNAME = "maint"
@@ -37,25 +37,38 @@ class Command(BaseCommand):
             content_type__model="server",
             codename="run_diagnostics",
         ))
-        verification_user, verification_created = get_user_model().objects.get_or_create(
-            username="verify14", defaults={"first_name": "인증", "last_name": "테스트"},
-        )
-        if verification_created or not keep_password:
-            verification_user.set_password("Verify!2026Abc")
-            verification_user.save(update_fields=["password"])
-        verification_user.user_permissions.add(Permission.objects.get(
-            content_type__app_label="inventory", content_type__model="server",
-            codename="run_diagnostics",
-        ))
+        # Replace the generic verification login with named directory personnel.
+        get_user_model().objects.filter(
+            username="verify14", first_name="인증", last_name="테스트",
+        ).update(is_active=False)
         seed_example_approval(maint_user)
-        for name, department, title, email, extension in (
-            ("김서연", "인력관리", "8급 군무원", "seoyeon.kim", "4102"),
-            ("이민준", "체계운영", "선임", "minjun.lee", "4307"),
-            ("최하린", "상황실", "하사", "harin.choi", "4408"),
+        for username, name, department, title, local_part, extension, diagnostics in (
+            ("seoyeon", "김서연", "인력관리", "8급 군무원", "seoyeon.kim", "4102", False),
+            ("minjun", "이민준", "체계운영", "선임", "minjun.lee", "4307", True),
+            ("harin", "최하린", "상황실", "하사", "harin.choi", "4408", False),
         ):
-            Employee.objects.get_or_create(email=f"{email}@example.invalid", defaults={
+            email = f"{local_part}@example.invalid"
+            employee, _ = Employee.objects.get_or_create(email=email, defaults={
                 "name": name, "department": department, "title": title, "extension": extension,
             })
+            employee.login_id = username
+            employee.save(update_fields=["login_id"])
+            user, created = get_user_model().objects.get_or_create(
+                username=username, defaults={"first_name": name[1:], "last_name": name[0], "email": email},
+            )
+            if created or not keep_password:
+                user.set_password("LabAccess!2026")
+                user.save(update_fields=["password"])
+            Profile.objects.update_or_create(user=user, defaults={
+                "name": employee.name, "dept": employee.department, "title": employee.title,
+                "email": employee.email, "ext": employee.extension[:6],
+            })
+            if diagnostics:
+                user.user_permissions.add(Permission.objects.get(
+                    content_type__app_label="inventory", content_type__model="server",
+                    codename="run_diagnostics",
+                ))
+            seed_example_approval(user)
 
         for hostname, address, role, status, cpu, memory, rack, inspector, summary, detail, passed in (
             ("web-01.lab.local", "192.0.2.11", "웹 프론트", Server.STATUS_OK, 23, 41, "LAB-RACK-A",

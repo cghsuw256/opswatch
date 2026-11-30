@@ -145,18 +145,27 @@ class PatchedSiteTests(TestCase):
         self.assertEqual(response.json()["remaining_attempts"], 4)
         self.assertNotIn("sessionid", response.cookies)
 
-    def test_seeded_verification_account_has_exactly_14_characters(self):
+    def test_named_directory_accounts_have_14_character_passwords(self):
         with override_settings(PATCHED_SITE=False):
             call_command("seed_lab", keep_password=True, verbosity=0)
-        password = "Verify!2026Abc"
+        password = "LabAccess!2026"
         self.assertEqual(len(password), 14)
-        user = get_user_model().objects.get(username="verify14")
+        user = get_user_model().objects.get(username="minjun")
         from django.contrib.auth import password_validation
         password_validation.validate_password(password, user)
         response = self.client.post("/login/", {"username": user.username, "password": password})
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["success"])
         self.assertEqual(self.client.get("/admin/diagnostics/").status_code, 200)
+        self.assertContains(self.client.get("/"), "이민준")
+        for username, name in (("harin", "최하린"), ("seoyeon", "김서연")):
+            self.client.logout()
+            response = self.client.post("/login/", {"username": username, "password": password})
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(self.client.get("/"), name)
+            self.assertEqual(self.client.get("/admin/diagnostics/").status_code, 403)
+            employee = Employee.objects.get(login_id=username)
+            self.assertEqual(employee.name, name)
         user.set_password("Changed-password-2026!")
         user.save()
         with override_settings(PATCHED_SITE=False):
