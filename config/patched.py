@@ -1,4 +1,4 @@
-"""Patched presentation site. It uses the same SQLite database and login session as the legacy site."""
+"""Patched presentation site. It uses the same SQLite database as the legacy site, with a separate login session."""
 
 import os
 
@@ -33,5 +33,6 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+SESSION_COOKIE_NAME = "intranet_sessionid"
 CSRF_COOKIE_NAME = "intranet_csrf"
 CSRF_COOKIE_HTTPONLY = True

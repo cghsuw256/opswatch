@@ -6,13 +6,12 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from operations.auth_backends import LEGACY_MAINT_PASSWORD, MAINT_USERNAME, PATCHED_MAINT_PASSWORD
 from operations.models import Employee, Inspection, Server
 from unit_portal.approvals import seed_example_approval
 from unit_portal.models import Notice, Profile
 
-# Fictional credentials for the local legacy demonstration.
-MAINT_USERNAME = "maint"
-MAINT_PASSWORD = "maint123"
+# Fictional credentials for the local demonstration.
 ROSTER_PASSWORD = "opswatch123456"
 PREVIOUS_ROSTER_PASSWORD = "LabAccess!2026"
 
@@ -32,8 +31,8 @@ class Command(BaseCommand):
             username=MAINT_USERNAME,
             defaults={"first_name": "도윤", "last_name": "박", "is_staff": False, "is_superuser": False},
         )
-        if created or not keep_password:
-            maint_user.set_password(MAINT_PASSWORD)
+        if created or not keep_password or check_password(LEGACY_MAINT_PASSWORD, maint_user.password):
+            maint_user.set_password(PATCHED_MAINT_PASSWORD)
             maint_user.save(update_fields=["password"])
         maint_user.user_permissions.add(Permission.objects.get(
             content_type__app_label="inventory",

@@ -59,7 +59,7 @@ class PatchedSiteTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIs(response.json()["success"], True)
         self.assertEqual(response.json()["redirect_url"], "/")
-        self.assertIn("sessionid", response.cookies)
+        self.assertIn(settings.SESSION_COOKIE_NAME, response.cookies)
         self.assertIn(settings.CSRF_COOKIE_NAME, response.cookies)
 
     def test_public_directory_keeps_rank_but_not_authentication_fields(self):
@@ -89,14 +89,14 @@ class PatchedSiteTests(TestCase):
         self.assertIs(blocked.json()["success"], False)
         self.assertIn("시도가 너무 많습니다", blocked.json()["message"])
         self.assertEqual(blocked.json()["remaining_attempts"], 0)
-        self.assertNotIn("sessionid", blocked.cookies)
+        self.assertNotIn(settings.SESSION_COOKIE_NAME, blocked.cookies)
         self.assertEqual(blocked["Retry-After"], "55")
         clock.return_value = 180
         response = self.client.post("/login/", credentials)
         self.assertEqual(response.status_code, 200)
         self.assertIs(response.json()["success"], True)
         self.assertEqual(response.json()["redirect_url"], "/")
-        self.assertIn("sessionid", response.cookies)
+        self.assertIn(settings.SESSION_COOKIE_NAME, response.cookies)
 
     def test_diagnostics_requires_session_permission_and_csrf(self):
         path = "/admin/diagnostics/"
@@ -143,7 +143,7 @@ class PatchedSiteTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("14자 이상", response.json()["message"])
         self.assertEqual(response.json()["remaining_attempts"], 4)
-        self.assertNotIn("sessionid", response.cookies)
+        self.assertNotIn(settings.SESSION_COOKIE_NAME, response.cookies)
 
     def test_named_directory_accounts_have_14_character_passwords(self):
         with override_settings(PATCHED_SITE=False):
@@ -177,3 +177,16 @@ class PatchedSiteTests(TestCase):
         self.assertTrue(user.check_password("Changed-password-2026!"))
         old_default_user.refresh_from_db()
         self.assertTrue(old_default_user.check_password(password))
+
+    def test_maint_password_migrates_and_is_accepted_on_patched_site(self):
+        user = get_user_model().objects.create_user("maint", password="maint123")
+        with override_settings(PATCHED_SITE=False):
+            call_command("seed_lab", keep_password=True, verbosity=0)
+        response = self.client.post("/login/", {"username": "maint", "password": "maint123"})
+        self.assertEqual(response.status_code, 400)
+        response = self.client.post("/login/", {"username": "maint", "password": "maintmaint1234"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("intranet_sessionid", response.cookies)
+        self.assertNotIn("sessionid", response.cookies)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("maintmaint1234"))

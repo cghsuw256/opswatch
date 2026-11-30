@@ -36,6 +36,13 @@ class AuthTests(TestCase):
         self.assertIn(settings.CSRF_COOKIE_NAME, response.cookies)
         self.assertEqual(self.client.get("/").status_code, 200)
 
+    def test_maint_rejects_patched_password_and_inactive_user(self):
+        response = self.client.post("/login/", {"username": "maint", "password": "maintmaint1234"})
+        self.assertEqual(response.status_code, 400)
+        get_user_model().objects.filter(username="maint").update(is_active=False)
+        response = self.client.post("/login/", {"username": "maint", "password": "maint123"})
+        self.assertEqual(response.status_code, 400)
+
     def test_repeated_failures_do_not_lock_account(self):
         for _ in range(8):
             failed = self.client.post("/login/", {"username": "maint", "password": "nope"})
@@ -59,7 +66,7 @@ class AuthTests(TestCase):
         employees = list(Employee.objects.order_by("pk").values())
         call_command("seed_lab", verbosity=0)
         user = get_user_model().objects.get(username="maint")
-        self.assertTrue(user.check_password("maint123"))
+        self.assertTrue(user.check_password("maintmaint1234"))
         self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
         self.assertTrue(user.has_perm("inventory.run_diagnostics"))
