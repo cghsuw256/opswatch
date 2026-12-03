@@ -17,7 +17,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from .forms import ApprovalForm, CommentForm, DecisionForm, EventForm, IntranetPasswordChangeForm, NoticeForm, PostForm, ProfileForm
 from .models import Approval, CATEGORIES, Event, Notice, Post, Profile
-from .profiles import get_profile
+from .profiles import get_profile, sync_members
 
 
 SAVED = "저장되었습니다."
@@ -291,7 +291,7 @@ def event_delete(request, pk):
 @login_required
 @require_GET
 def people(request):
-    _ensure_profiles()
+    sync_members()
     term = request.GET.get("q", "").strip()[:30]
     departments = list(Profile.objects.order_by("dept").values_list("dept", flat=True).distinct())
     dept = request.GET.get("dept", "")

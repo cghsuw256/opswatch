@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     OPSWATCH_NATIVE_SHELL=1
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends iputils-ping \
+    && apt-get install -y --no-install-recommends iputils-ping sqlite3 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 opswatch \
     && useradd --uid 10001 --gid opswatch --create-home opswatch \

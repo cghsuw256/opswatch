@@ -83,6 +83,19 @@ python manage.py runserver
 
 구형 진단 뷰는 입력값을 검사하지 않고 `ping -c 3` 뒤에 붙입니다. Docker에서는 `OPSWATCH_NATIVE_SHELL=1`로 실제 `/bin/sh`를 실행하며, `ping`, `cat`, 파이프, 리다이렉션 등을 사용할 수 있습니다. CSV는 컨테이너의 `/opt/opswatch/data/unit_members.csv`에 있습니다. 명령은 컨테이너 내부에서 실행됩니다.
 
+### SQLite 인원 데이터 실습
+
+최초 마이그레이션에서 `unit_members.csv`의 데이터를 `members` 테이블에 넣습니다. 열 이름은 CSV와 동일한 `계급`, `이름`, `전화번호`, `주소`, `이메일주소`입니다. Docker DB 경로는 `/data/db.sqlite3`이며 컨테이너에 `sqlite3` CLI가 포함됩니다. 기존 볼륨에도 다음 시작 시 테이블이 추가되며, 이후 SQL로 수정한 데이터는 재시작해도 유지됩니다. 이 테이블은 실습용이며 웹 인원 조회·당직 연락망과는 별개입니다.
+
+컨테이너 셸에서 조회 및 수정할 수 있습니다.
+
+```sh
+sqlite3 -header -column /data/db.sqlite3 'SELECT * FROM members;'
+sqlite3 /data/db.sqlite3 "UPDATE members SET 전화번호='010-0000-0000' WHERE 이름='한서윤';"
+```
+
+구형 호스트 진단도 같은 사용자 권한으로 이 DB를 조회·수정할 수 있습니다. 패치 사이트에서는 셸 명령을 실행하지 않습니다.
+
 Python 직접 실행은 기존 호환 동작을 유지합니다. `;`로 나뉜 명령을 처리하고 `cat`은 파이썬이 파일을 읽어 화면에 붙입니다. Git, WSL, 별도 `sh`는 필요 없습니다. Docker가 설치되지 않은 환경에서는 이 방식으로 실행할 수 있습니다.
 
 패치 사이트는 명령을 실행하지 않고 등록 호스트의 저장된 점검 기록만 조회합니다. 구형 사이트는 의도적으로 취약한 로컬 실습용입니다. Docker 포트를 외부에 공개하거나 Docker 소켓·호스트 디렉터리를 연결하지 마세요.
