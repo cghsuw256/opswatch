@@ -2,6 +2,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.backends import ModelBackend
 from django.utils.crypto import constant_time_compare
 
+from operations.models import PatchedAccount
+
 
 MAINT_USERNAME = "maint"
 LEGACY_MAINT_PASSWORD = "maint123"
@@ -26,3 +28,10 @@ class LegacyLabBackend(ModelBackend):
         if self.user_can_authenticate(user) and user.has_usable_password():
             return user
         return None
+
+
+class PatchedLabBackend(ModelBackend):
+    """Require explicit provisioning for both login and session restoration."""
+
+    def user_can_authenticate(self, user):
+        return super().user_can_authenticate(user) and PatchedAccount.objects.filter(user_id=user.pk).exists()

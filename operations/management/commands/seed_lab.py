@@ -7,7 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from operations.auth_backends import LEGACY_MAINT_PASSWORD, MAINT_USERNAME, PATCHED_MAINT_PASSWORD
-from operations.models import Employee, Inspection, Server
+from operations.models import Employee, Inspection, PatchedAccount, Server
 from unit_portal.approvals import seed_example_approval
 from unit_portal.models import Notice, Profile
 
@@ -34,6 +34,7 @@ class Command(BaseCommand):
         if created or not keep_password or check_password(LEGACY_MAINT_PASSWORD, maint_user.password):
             maint_user.set_password(PATCHED_MAINT_PASSWORD)
             maint_user.save(update_fields=["password"])
+        PatchedAccount.objects.get_or_create(user=maint_user)
         maint_user.user_permissions.add(Permission.objects.get(
             content_type__app_label="inventory",
             content_type__model="server",
@@ -61,6 +62,7 @@ class Command(BaseCommand):
             if created or not keep_password or check_password(PREVIOUS_ROSTER_PASSWORD, user.password):
                 user.set_password(ROSTER_PASSWORD)
                 user.save(update_fields=["password"])
+            PatchedAccount.objects.get_or_create(user=user)
             Profile.objects.update_or_create(user=user, defaults={
                 "name": employee.name, "dept": employee.department, "title": employee.title,
                 "email": employee.email, "ext": employee.extension[:6],

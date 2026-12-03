@@ -8,6 +8,8 @@ from django.urls import reverse
 from django.db import connection
 from django.test import TestCase
 
+from operations.models import PatchedAccount
+
 
 class MembersDataTests(TestCase):
     def test_members_match_csv_and_allow_updates(self):
@@ -24,6 +26,7 @@ class MembersDataTests(TestCase):
 
     def test_people_page_reflects_member_updates_and_inserts(self):
         user = get_user_model().objects.create_user("viewer", password="Viewer-sample-1234")
+        PatchedAccount.objects.create(user=user)
         client = Client()
         client.force_login(user)
         with connection.cursor() as cursor:

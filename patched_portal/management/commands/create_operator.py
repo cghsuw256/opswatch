@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from operations.models import PatchedAccount
 from patched_portal.ranks import RANKS
 from unit_portal.approvals import seed_example_approval
 from unit_portal.profiles import get_profile
@@ -34,6 +35,7 @@ class Command(BaseCommand):
         user.set_password(password)
         with transaction.atomic():
             user.save()
+            PatchedAccount.objects.create(user=user)
             profile = get_profile(user)
             profile.name = name
             profile.title = rank

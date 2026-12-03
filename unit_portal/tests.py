@@ -6,6 +6,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from operations.models import PatchedAccount
 from unit_portal.models import Approval, Event, Post, Profile
 
 
@@ -16,6 +17,9 @@ class IntranetBoundaryTests(TestCase):
         cls.author = get_user_model().objects.create_user("author", password="Original-sample-1234")
         cls.approver = get_user_model().objects.create_user("approver")
         cls.other = get_user_model().objects.create_user("other")
+        PatchedAccount.objects.bulk_create([
+            PatchedAccount(user=user) for user in (cls.author, cls.approver, cls.other)
+        ])
         Profile.objects.update_or_create(user=cls.author, defaults={"name": cls.author.username})
 
     def setUp(self):

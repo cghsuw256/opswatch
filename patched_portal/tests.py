@@ -5,13 +5,14 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Permission
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
-from operations.models import Employee, Inspection, Server
+from operations.models import Employee, Inspection, PatchedAccount, Server
 
 
 @skipUnless(getattr(settings, "PATCHED_SITE", False), "requires config.patched")
@@ -23,6 +24,9 @@ class PatchedSiteTests(TestCase):
     def setUpTestData(cls):
         cls.operator = get_user_model().objects.create_user("operator_a", password=cls.password)
         cls.reader = get_user_model().objects.create_user("reader_a")
+        PatchedAccount.objects.bulk_create([
+            PatchedAccount(user=cls.operator), PatchedAccount(user=cls.reader),
+        ])
         cls.operator.user_permissions.add(Permission.objects.get(
             content_type__app_label="inventory", codename="run_diagnostics",
         ))
@@ -190,3 +194,30 @@ class PatchedSiteTests(TestCase):
         self.assertNotIn("sessionid", response.cookies)
         user.refresh_from_db()
         self.assertTrue(user.check_password("maintmaint1234"))
+
+    def test_inserted_account_can_only_log_in_on_legacy_site(self):
+        # Simulate an auth_user row inserted outside approved provisioning.
+        user = get_user_model()(username="unprovisioned", password=make_password(self.password),
+                                is_active=True, is_staff=True, is_superuser=True)
+        get_user_model().objects.bulk_create([user])
+        with override_settings(
+            ROOT_URLCONF="config.urls",
+            AUTHENTICATION_BACKENDS=["operations.auth_backends.LegacyLabBackend"],
+        ):
+            legacy = Client()
+            response = legacy.post("/login/", {"username": user.username, "password": self.password})
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.json()["success"])
+        response = self.client.post("/login/", {"username": user.username, "password": self.password})
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["success"])
+        self.assertNotIn(settings.SESSION_COOKIE_NAME, response.cookies)
+        self.assertRedirects(self.client.get("/"), "/login/?next=/")
+
+    def test_revoked_approval_invalidates_existing_session(self):
+        response = self.client.post("/login/", {
+            "username": self.operator.username, "password": self.password,
+        })
+        self.assertTrue(response.json()["success"])
+        PatchedAccount.objects.filter(user=self.operator).delete()
+        self.assertRedirects(self.client.get("/"), "/login/?next=/")

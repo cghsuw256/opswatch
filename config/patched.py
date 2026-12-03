@@ -16,6 +16,7 @@ if lan_host := os.environ.get("OPSWATCH_PATCHED_HOST"):
 ROOT_URLCONF = "config.patched_urls"
 INSTALLED_APPS = [*INSTALLED_APPS, "patched_portal"]
 PATCHED_SITE = True
+AUTHENTICATION_BACKENDS = ["operations.auth_backends.PatchedLabBackend"]
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
