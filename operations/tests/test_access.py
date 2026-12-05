@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 
@@ -14,7 +14,7 @@ class AccessControlTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         call_command("seed_lab", verbosity=0)
-        cls.maint = get_user_model().objects.get(username="maint")
+        cls.maint = authenticate(username="maint", password="maint123")
         cls.reader = get_user_model().objects.create_user("reader")
 
     def test_staff_is_public_and_shows_maint_id(self):

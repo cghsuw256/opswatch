@@ -1,7 +1,7 @@
 from unittest import skipIf
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 
@@ -72,3 +72,50 @@ class AuthTests(TestCase):
         self.assertTrue(user.has_perm("inventory.run_diagnostics"))
         self.assertEqual(Employee.objects.filter(login_id="maint").count(), 1)
         self.assertEqual(list(Employee.objects.order_by("pk").values()), employees)
+
+    def test_plaintext_credentials_are_independent_of_patched_hash(self):
+        user = get_user_model().objects.get(username="maint")
+        patched_hash = user.password
+        self.assertEqual(user.legacy_password, "maint123")
+        user.legacy_password = "Changed-legacy-1234"
+        user.save(update_fields=["legacy_password"])
+        self.assertIsNone(authenticate(account="maint", password="maint123"))
+        self.assertEqual(authenticate(account="maint", password=user.legacy_password).pk, user.pk)
+        self.assertIsNone(authenticate(account="missing", password=user.legacy_password))
+        self.assertIsNone(authenticate(account="maint", password=None))
+        user.refresh_from_db()
+        self.assertEqual(user.password, patched_hash)
+        call_command("seed_lab", keep_password=True, verbosity=0)
+        user.refresh_from_db()
+        self.assertEqual(user.legacy_password, "Changed-legacy-1234")
+        self.assertEqual(user.password, patched_hash)
+
+    def test_hash_only_account_cannot_log_in(self):
+        get_user_model().objects.create_user("hash-only", password="Example-1234")
+        self.assertIsNone(authenticate(account="hash-only", password="Example-1234"))
+
+    def test_legacy_password_change_rejects_wrong_and_reused_passwords(self):
+        self.client.login(username="minjun", password="opswatch123456")
+        for old, new in (("wrong", "Changed-legacy-1234"), ("opswatch123456", "opswatch123456")):
+            response = self.client.post("/me/password/", {
+                "old_password": old, "new_password1": new, "new_password2": new,
+            })
+            self.assertEqual(response.status_code, 400)
+        self.assertEqual(get_user_model().objects.get(username="minjun").legacy_password, "opswatch123456")
+
+    def test_seed_upgrades_only_old_legacy_default_with_keep_password(self):
+        known = get_user_model().objects.get(username="minjun")
+        changed = get_user_model().objects.get(username="harin")
+        known.legacy_password = "LabAccess!2026"
+        known.save(update_fields=["legacy_password"])
+        changed.legacy_password = "Changed-custom-1234"
+        changed.save(update_fields=["legacy_password"])
+        known_hash = known.password
+        changed_hash = changed.password
+        call_command("seed_lab", keep_password=True, verbosity=0)
+        known.refresh_from_db()
+        changed.refresh_from_db()
+        self.assertEqual(known.legacy_password, "opswatch123456")
+        self.assertEqual(changed.legacy_password, "Changed-custom-1234")
+        self.assertEqual(known.password, known_hash)
+        self.assertEqual(changed.password, changed_hash)

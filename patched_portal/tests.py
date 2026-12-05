@@ -198,7 +198,7 @@ class PatchedSiteTests(TestCase):
     def test_inserted_account_can_only_log_in_on_legacy_site(self):
         # Simulate an auth_user row inserted outside approved provisioning.
         user = get_user_model()(username="unprovisioned", password=make_password(self.password),
-                                is_active=True, is_staff=True, is_superuser=True)
+                                legacy_password=self.password, is_active=True, is_staff=True, is_superuser=True)
         get_user_model().objects.bulk_create([user])
         with override_settings(
             ROOT_URLCONF="config.urls",

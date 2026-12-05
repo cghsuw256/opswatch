@@ -109,6 +109,8 @@ def run_one(argv, *, cwd, timeout):
     name = argv[0]
     if name == "cat":
         return builtin_cat(argv[1:], cwd)
+    if name == "echo":
+        return Result(0, " ".join(argv[1:]) + "\n", "")
     if name == "ping":
         argv = ping_argv(argv[1:])
     try:

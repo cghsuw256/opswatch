@@ -2,6 +2,7 @@ import datetime as dt
 import json
 from pathlib import Path
 
+from django.conf import settings
 from django.db import migrations
 from django.utils import timezone
 
@@ -9,7 +10,7 @@ from django.utils import timezone
 def seed_examples(apps, schema_editor):
     alias = schema_editor.connection.alias
     data = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
-    users = apps.get_model("auth", "User").objects.using(alias)
+    users = apps.get_model(settings.AUTH_USER_MODEL).objects.using(alias)
 
     def records(model):
         return apps.get_model("intranet", model).objects.using(alias)

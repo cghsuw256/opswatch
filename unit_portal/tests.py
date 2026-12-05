@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client, TestCase, override_settings
@@ -14,7 +15,9 @@ from unit_portal.models import Approval, Event, Post, Profile
 class IntranetBoundaryTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.author = get_user_model().objects.create_user("author", password="Original-sample-1234")
+        cls.author = get_user_model().objects.create_user(
+            "author", password="Original-sample-1234", legacy_password="Original-sample-1234",
+        )
         cls.approver = get_user_model().objects.create_user("approver")
         cls.other = get_user_model().objects.create_user("other")
         PatchedAccount.objects.bulk_create([
@@ -78,6 +81,7 @@ class IntranetBoundaryTests(TestCase):
 
 
     def test_password_change_keeps_current_session_and_revokes_other_session(self):
+        patched_hash = self.author.password
         second = Client()
         self.assertTrue(second.login(username="author", password="Original-sample-1234"))
         response = self.client.post(reverse("intranet:password"), {
@@ -87,7 +91,13 @@ class IntranetBoundaryTests(TestCase):
         })
         self.assertEqual(response.status_code, 302)
         self.author.refresh_from_db()
-        self.assertTrue(self.author.check_password("Changed-sample-5678"))
+        if getattr(settings, "PATCHED_SITE", False):
+            self.assertTrue(self.author.check_password("Changed-sample-5678"))
+            self.assertEqual(self.author.legacy_password, "Original-sample-1234")
+        else:
+            self.assertEqual(self.author.legacy_password, "Changed-sample-5678")
+            self.assertEqual(self.author.password, patched_hash)
+            self.assertTrue(self.author.check_password("Original-sample-1234"))
         self.assertEqual(self.client.get(reverse("intranet:home")).status_code, 200)
         self.assertEqual(second.get(reverse("intranet:home")).status_code, 302)
 

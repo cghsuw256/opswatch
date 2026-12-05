@@ -18,6 +18,10 @@ Python 3.14 / Django 5.2.19. SQLite만 사용합니다. Docker에서는 구형·
 - 패치 로그인은 비밀번호 14자 이상을 검사하고, 실패 시 남은 시도 횟수를 표시합니다. IP별 매분 최대 5회 시도하며, 다음 분에 초기화됩니다.
 - 새 데이터베이스에 `admin` 계정은 자동 생성되지 않습니다.
 
+구형 사이트는 의도적으로 `auth_user.password`에 평문 비밀번호를 저장하고 입력값과 직접 비교합니다. 같은 행의 `account`는 로그인 아이디, `patched_password`는 패치 사이트용 해시입니다. 비밀번호 변경은 사이트별로 독립적입니다. 공유 DB를 읽을 수 있으면 구형 비밀번호가 노출되므로 실제 비밀번호를 사용하지 마세요.
+
+기존 계정의 아이디·구형 평문·패치 해시는 마이그레이션으로 보존합니다. 원문을 모르는 해시에서는 평문을 복원할 수 없습니다. `password`가 비어 있는 계정은 구형 비밀번호를 별도로 설정해야 합니다. `seed_lab --keep-password`는 이미 설정된 구형 비밀번호를 유지합니다.
+
 ### 패치 사이트 계정 승인
 
 구형 사이트에서 `auth_user`에 직접 추가한 계정은 패치 사이트(8001)에 로그인할 수 없습니다. 패치 로그인과 세션 복원은 `inventory_patchedaccount`에 승인된 계정만 허용하며, 관리자·슈퍼유저도 예외가 없습니다. 초기 계정 `maint`, `harin`, `minjun`, `seoyeon`은 시작 시 승인됩니다. 추가 정상 계정은 `create_operator` 명령으로 생성하세요. 기존에 다른 방식으로 만든 계정은 자동 승인하지 않습니다.
@@ -84,25 +88,37 @@ python manage.py runserver
 구형 사이트에 `maint` 계정으로 로그인한 뒤 **호스트 진단** 탭에서 다음 값을 진단 대상으로 입력합니다.
 
 ```text
-127.0.0.1; cat /opt/opswatch/data/unit_members.csv
+127.0.0.1;echo ok
 ```
 
-구형 진단 뷰는 입력값을 검사하지 않고 `ping -c 3` 뒤에 붙입니다. Docker에서는 `OPSWATCH_NATIVE_SHELL=1`로 실제 `/bin/sh`를 실행하며, `ping`, `cat`, 파이프, 리다이렉션 등을 사용할 수 있습니다. CSV는 컨테이너의 `/opt/opswatch/data/unit_members.csv`에 있습니다. 명령은 컨테이너 내부에서 실행됩니다.
+구형 진단 뷰는 입력값을 검사하지 않고 `ping -c 3` 뒤에 붙입니다. 위 예시는 ping 결과 뒤에 `ok`를 출력합니다. Docker에서는 `OPSWATCH_NATIVE_SHELL=1`로 실제 `/bin/sh`를 실행하며, 명령은 컨테이너 내부에서 실행됩니다.
 
 ### SQLite 인원 데이터 실습
 
 최초 마이그레이션에서 `unit_members.csv`의 데이터를 `members` 테이블에 넣습니다. 열 이름은 CSV와 동일한 `계급`, `이름`, `전화번호`, `주소`, `이메일주소`입니다. Docker DB 경로는 `/data/db.sqlite3`이며 컨테이너에 `sqlite3` CLI가 포함됩니다. 기존 볼륨에도 다음 시작 시 테이블이 추가되며, 이후 SQL로 수정한 데이터는 재시작해도 유지됩니다. 이 테이블은 실습용이며 웹 인원 조회·당직 연락망과는 별개입니다.
 
-컨테이너 셸에서 조회 및 수정할 수 있습니다.
+컨테이너 셸에서 `sqlite3 /data/db.sqlite3`를 한 번 실행해 대화형으로 접속한 뒤 짧은 SQL을 입력할 수 있습니다.
 
-```sh
-sqlite3 -header -column /data/db.sqlite3 'SELECT * FROM members;'
-sqlite3 /data/db.sqlite3 "UPDATE members SET 전화번호='010-0000-0000' WHERE 이름='한서윤';"
+```text
+sqlite3 /data/db.sqlite3
+SELECT * FROM members;
+UPDATE members SET 전화번호='010-0000-0000' WHERE 이름='한서윤';
+.quit
 ```
 
 구형 호스트 진단도 같은 사용자 권한으로 이 DB를 조회·수정할 수 있습니다. 패치 사이트에서는 셸 명령을 실행하지 않습니다.
 
-Python 직접 실행은 기존 호환 동작을 유지합니다. `;`로 나뉜 명령을 처리하고 `cat`은 파이썬이 파일을 읽어 화면에 붙입니다. Git, WSL, 별도 `sh`는 필요 없습니다. Docker가 설치되지 않은 환경에서는 이 방식으로 실행할 수 있습니다.
+### 두 값으로 실습 계정 추가
+
+SQLite에서 다음 한 줄로 구형 로그인 계정을 추가합니다. 나머지 필수 컬럼은 DB 기본값으로 채워지며 관리자 권한은 부여되지 않습니다.
+
+```sql
+INSERT INTO auth_user (account, password) VALUES ('demo', 'demo1234');
+```
+
+구형 사이트에서 `demo` / `demo1234`로 로그인할 수 있습니다. 패치 사이트에는 승인되지 않으며 패치용 비밀번호도 설정되지 않습니다.
+
+Python 직접 실행은 기존 호환 동작을 유지합니다. `;`로 나뉜 명령을 처리하고, `echo`는 인수를 공백으로 이어 줄바꿈과 함께 출력하며, `cat`은 파이썬이 파일을 읽어 화면에 붙입니다. Windows에서도 Git, WSL, 별도 `sh` 없이 위 `echo` 예시를 실행할 수 있습니다. Docker가 설치되지 않은 환경에서는 이 방식으로 실행할 수 있습니다.
 
 패치 사이트는 명령을 실행하지 않고 등록 호스트의 저장된 점검 기록만 조회합니다. 구형 사이트는 의도적으로 취약한 로컬 실습용입니다. Docker 포트를 외부에 공개하거나 Docker 소켓·호스트 디렉터리를 연결하지 마세요.
 

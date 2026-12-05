@@ -1,6 +1,7 @@
 import re
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import PasswordChangeForm
 from django.core.exceptions import ValidationError
@@ -80,10 +81,32 @@ class ProfileForm(forms.ModelForm):
 
 
 class IntranetPasswordChangeForm(PasswordChangeForm):
+    def clean_old_password(self):
+        if getattr(settings, "PATCHED_SITE", False):
+            return super().clean_old_password()
+        password = self.cleaned_data["old_password"]
+        if self.user.legacy_password != password:
+            raise ValidationError(self.error_messages["password_incorrect"], code="password_incorrect")
+        return password
+
+    def save(self, commit=True):
+        if getattr(settings, "PATCHED_SITE", False):
+            return super().save(commit=commit)
+        password = self.cleaned_data["new_password1"]
+        self.user.legacy_password = password
+        if commit:
+            self.user.save(update_fields=["legacy_password"])
+        return self.user
+
     def clean_new_password1(self):
         password = self.cleaned_data.get("new_password1", "")
         if not (8 <= len(password) <= 200) or not re.search(r"[A-Za-z]", password) or not re.search(r"[0-9]", password):
             raise ValidationError("비밀번호는 8~200자이며 영문과 숫자를 모두 포함해야 합니다.")
-        if password.lower() == self.user.get_username().lower() or self.user.check_password(password):
+        same_password = (
+            self.user.check_password(password)
+            if getattr(settings, "PATCHED_SITE", False)
+            else self.user.legacy_password == password
+        )
+        if password.lower() == self.user.get_username().lower() or same_password:
             raise ValidationError("아이디와 같거나 기존과 같은 비밀번호는 쓸 수 없습니다.")
         return password

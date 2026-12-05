@@ -8,6 +8,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "accounts",
     "operations.apps.InventoryConfig",
     "unit_portal.apps.IntranetConfig",
 ]
@@ -48,6 +49,8 @@ USE_TZ = True
 STATIC_URL = "static/"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+AUTH_USER_MODEL = "accounts.User"
 
 LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/"

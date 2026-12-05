@@ -34,6 +34,9 @@ class Command(BaseCommand):
         if created or not keep_password or check_password(LEGACY_MAINT_PASSWORD, maint_user.password):
             maint_user.set_password(PATCHED_MAINT_PASSWORD)
             maint_user.save(update_fields=["password"])
+        if maint_user.legacy_password is None or not keep_password:
+            maint_user.legacy_password = LEGACY_MAINT_PASSWORD
+            maint_user.save(update_fields=["legacy_password"])
         PatchedAccount.objects.get_or_create(user=maint_user)
         maint_user.user_permissions.add(Permission.objects.get(
             content_type__app_label="inventory",
@@ -62,6 +65,9 @@ class Command(BaseCommand):
             if created or not keep_password or check_password(PREVIOUS_ROSTER_PASSWORD, user.password):
                 user.set_password(ROSTER_PASSWORD)
                 user.save(update_fields=["password"])
+            if user.legacy_password is None or not keep_password or user.legacy_password == PREVIOUS_ROSTER_PASSWORD:
+                user.legacy_password = ROSTER_PASSWORD
+                user.save(update_fields=["legacy_password"])
             PatchedAccount.objects.get_or_create(user=user)
             Profile.objects.update_or_create(user=user, defaults={
                 "name": employee.name, "dept": employee.department, "title": employee.title,

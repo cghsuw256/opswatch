@@ -1,4 +1,5 @@
 """Fictional field-grade officers for the local training directory."""
+from django.conf import settings
 from django.db import migrations
 
 
@@ -14,7 +15,7 @@ OFFICERS = (
 
 def add_officers(apps, schema_editor):
     alias = schema_editor.connection.alias
-    users = apps.get_model("auth", "User").objects.using(alias)
+    users = apps.get_model(settings.AUTH_USER_MODEL).objects.using(alias)
     profiles = apps.get_model("intranet", "Profile").objects.using(alias)
     employees = apps.get_model("inventory", "Employee").objects.using(alias)
     for index, (identifier, name, rank, department, extension) in enumerate(OFFICERS, 1):
